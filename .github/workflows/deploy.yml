@@ -1,0 +1,103 @@
+name: CD — Deploy to Vertex AI Agent Engine
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        required: true
+        default: "dev"
+        type: choice
+        options:
+          - dev
+          - staging
+          - prod
+      apply_terraform:
+        description: "Run terraform apply before deploying the agent"
+        required: false
+        default: false
+        type: boolean
+      deploy_tool:
+        description: "CLI used to deploy the agent"
+        required: true
+        default: "adk"
+        type: choice
+        options:
+          - adk
+          - agents-cli
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: Provision & Deploy (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_REGION: ${{ vars.GCP_REGION || 'us-central1' }}
+      RUNTIME_SA: ${{ vars.AGENT_RUNTIME_SA }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Keyless authentication via Workload Identity Federation (no JSON keys).
+      - name: Authenticate to Google Cloud (WIF)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SA }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Set up Terraform
+        if: inputs.apply_terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.3"
+
+      - name: Terraform Init, Plan & Apply
+        if: inputs.apply_terraform
+        run: |
+          terraform -chdir=terraform init -input=false
+          terraform -chdir=terraform apply -auto-approve -input=false \
+            -var="project_id=${GCP_PROJECT_ID}" \
+            -var="region=${GCP_REGION}" \
+            -var="environment=${{ inputs.environment }}"
+
+      - name: Install uv & dependencies
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.6"
+
+      - name: Sync project & run pre-deploy golden eval gate
+        run: |
+          uv sync --extra gcp
+          uv run starlight-eval --min-pass-rate 1.0
+
+      - name: Deploy with ADK CLI (Vertex AI Agent Engine)
+        if: inputs.deploy_tool == 'adk'
+        run: |
+          uv run adk deploy agent_engine \
+            --project="${GCP_PROJECT_ID}" \
+            --region="${GCP_REGION}" \
+            --display_name="starlight-math-${{ inputs.environment }}" \
+            --service_account="${RUNTIME_SA}" \
+            --agent_engine_config_file="deployment/agent_engine_config.json" \
+            --otel_to_cloud \
+            --update_if_exists \
+            math_mystery_agent
+
+      - name: Deploy with Google Agents CLI (Agent Runtime)
+        if: inputs.deploy_tool == 'agents-cli'
+        run: |
+          uvx --from google-agents-cli agents-cli deploy \
+            --deployment-target agent_runtime \
+            --project "${GCP_PROJECT_ID}" \
+            --region "${GCP_REGION}" \
+            --framework google-adk \
+            --env-vars "GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_LOCATION=global,SECRET_BACKEND=secret_manager,OTEL_EXPORTER=gcp,ENABLE_CLOUD_DLP=true,ENABLE_MODEL_ARMOR=true" \
+            --secrets "DATABASE_URL=starlight-math-${{ inputs.environment }}-database-url:latest"

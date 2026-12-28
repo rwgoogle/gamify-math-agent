@@ -1,0 +1,106 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "gamify-math-agent"
+version = "0.1.0"
+description = "Starlight Clue Club: a stateful, multi-agent ADK math mystery game for middle schoolers (Grades 6-8) with Flesch-Kincaid readability adaptation."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.11"
+authors = [
+    { name = "rwgoogle", email = "374837347+rwgoogle@users.noreply.github.com" },
+]
+keywords = [
+    "google-adk",
+    "gemini",
+    "multi-agent",
+    "education",
+    "math",
+    "agentops",
+    "vertex-ai",
+]
+dependencies = [
+    "google-adk>=2.17.0,<3.0.0",
+    "google-genai>=2.0.0,<3.0.0",
+    "google-cloud-secret-manager>=2.20.0,<3.0.0",
+    "pydantic>=2.9.0,<3.0.0",
+    "pydantic-settings>=2.6.0",
+    "python-dotenv>=1.0.1",
+    "sqlalchemy>=2.0.0",
+    "aiosqlite>=0.20.0",
+    "greenlet>=3.0.0",
+    "structlog>=24.4.0",
+    "opentelemetry-api>=1.28.0",
+    "opentelemetry-sdk>=1.28.0",
+    "opentelemetry-exporter-otlp-proto-http>=1.28.0",
+    "jsonschema>=4.23.0",
+]
+
+[project.optional-dependencies]
+gcp = [
+    "google-cloud-aiplatform[agent_engines]>=1.90.0",
+    "google-cloud-dlp>=3.20.0",
+    "google-cloud-modelarmor>=0.1.0",
+    "google-cloud-logging>=3.10.0",
+    "opentelemetry-exporter-gcp-trace>=1.8.0",
+    "asyncpg>=0.30.0",
+]
+eval = [
+    "google-adk[eval]>=2.0.0",
+]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.17.0,<0.18.0",
+    "mypy>=2.0.0,<3.0.0",
+]
+
+[project.scripts]
+starlight-mystery = "math_mystery_agent.cli:main"
+starlight-eval = "evals.run_golden_eval:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["math_mystery_agent", "evals"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = [
+    "live: requires a live Gemini API key or Vertex AI credentials",
+    "eval: golden-dataset regression evaluation tests",
+]
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["."]
+
+[tool.ruff.lint.isort]
+known-first-party = ["math_mystery_agent", "evals", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "T20", "S"]
+ignore = [
+    "S101",  # allow assert in tests (scoped below as well)
+    "S311",  # deterministic/seeded stdlib random is intentional for game puzzles
+    "E501",  # handled by ruff format; allows long prompt strings/URLs
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "T20"]
+"math_mystery_agent/cli.py" = ["T20"]
+"evals/run_golden_eval.py" = ["T20"]
+"scripts/**" = ["T20"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+ignore_missing_imports = true
+files = ["math_mystery_agent", "evals"]

@@ -1,0 +1,15 @@
+# Copy to terraform.tfvars (gitignored) and replace with your own GCP project ID.
+project_id              = "your-gcp-project-id"
+region                  = "us-central1"
+vertex_model_location   = "global"
+environment             = "dev"
+app_name                = "starlight-math"
+model_lite              = "gemini-3.5-flash-lite"
+model_fast              = "gemini-3.8-flash"
+model_reasoning         = "gemini-3.1-pro-preview"
+enable_cloud_sql        = true
+cloud_sql_tier          = "db-f1-micro"
+enable_dlp_template     = true
+enable_model_armor      = true
+deploy_reasoning_engine = false
+deletion_protection     = false
